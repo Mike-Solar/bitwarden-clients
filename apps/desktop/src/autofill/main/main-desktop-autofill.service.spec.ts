@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain } from "electron";
 import { mock, MockProxy } from "jest-mock-extended";
 
 import { LogService } from "@bitwarden/common/platform/abstractions/log.service";
@@ -7,11 +7,15 @@ import { autofill, passkey_authenticator } from "@bitwarden/desktop-napi";
 import { WindowMain } from "../../main/window.main";
 import { AutofillIpcChannelControl } from "../models/autofill-ipc-channels";
 
+import { startLinuxProvider } from "./linux-provider";
 import { DesktopAutofillMain } from "./main-desktop-autofill.service";
 
 import AutofillIpcServer = autofill.AutofillIpcServer;
 
+jest.mock("./linux-provider", () => ({ startLinuxProvider: jest.fn() }));
+
 jest.mock("electron", () => ({
+  app: { commandLine: { hasSwitch: jest.fn().mockReturnValue(false) } },
   ipcMain: {
     on: jest.fn(),
     handle: jest.fn(),
@@ -54,6 +58,33 @@ describe("DesktopAutofillMain", () => {
     service = new DesktopAutofillMain(logService, windowMain);
     // `ipcServer` is only assigned inside `listenIpc()`; plant the mock directly.
     (service as any).ipcServer = ipcServer;
+  });
+
+  describe("Linux system providers", () => {
+    const platform = process.platform;
+    beforeEach(() => Object.defineProperty(process, "platform", { value: "linux" }));
+    afterEach(() => {
+      Object.defineProperty(process, "platform", { value: platform });
+      jest.mocked(app.commandLine.hasSwitch).mockReturnValue(false);
+    });
+
+    it("starts both providers without command line switches", () => {
+      service.init();
+      expect(jest.mocked(startLinuxProvider).mock.calls.map((call) => call[2])).toEqual([
+        false,
+        true,
+      ]);
+    });
+
+    it.each(["kwallet", "fido2"])("can disable %s independently", (name) => {
+      jest
+        .mocked(app.commandLine.hasSwitch)
+        .mockImplementation((flag) => flag === "disable-bitwarden-" + name);
+      service.init();
+      expect(jest.mocked(startLinuxProvider).mock.calls.map((call) => call[2])).toEqual([
+        name === "kwallet",
+      ]);
+    });
   });
 
   describe("native autofill gating", () => {

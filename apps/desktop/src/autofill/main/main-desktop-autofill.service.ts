@@ -93,10 +93,18 @@ export class DesktopAutofillMain {
    * via the {@link AutofillIpcChannelControl.Enable} channel.
    */
   init() {
-    if (process.platform === "linux" && app?.commandLine?.hasSwitch("bitwarden-kwallet")) {
+    if (
+      process.platform === "linux" &&
+      app?.commandLine &&
+      !app.commandLine.hasSwitch("disable-bitwarden-kwallet")
+    ) {
       startLinuxProvider(this.broker, this.logService, false);
     }
-    if (process.platform === "linux" && app?.commandLine?.hasSwitch("bitwarden-fido2")) {
+    if (
+      process.platform === "linux" &&
+      app?.commandLine &&
+      !app.commandLine.hasSwitch("disable-bitwarden-fido2")
+    ) {
       startLinuxProvider(this.broker, this.logService, true);
     }
     ipcMain.handle(AutofillIpcChannelControl.Enable, (): Promise<boolean> => this.enable());

@@ -19,15 +19,15 @@ The following features are experimental. Use a disposable test account first. No
 
 ### Linux security key
 
-Start a fresh desktop process with `--bitwarden-fido2`. For a local development build run `npm start -- --bitwarden-fido2` from `apps/desktop`. Select the security-key option in the requesting app. The virtual key exists only while the helper runs.
+Linux enables this provider by default. Use `--disable-bitwarden-fido2` to turn it off for one launch. Select the security-key option in the requesting app. The virtual key exists only while the helper runs.
 
-The helper uses the kernel UHID interface and Python 3 with cbor2 6.4 (tested) available to `/usr/bin/python3 -I`. The user needs access to `/dev/uhid` and the resulting FIDO hidraw device. UHID access is powerful. Do not make it world-writable or run the password manager as root. This path requires no credentialsd, daemon from this project, or browser extension.
+The helper uses the kernel UHID interface and Python 3 with cbor2 6.3 or newer available to `/usr/bin/python3 -I`. The user needs access to `/dev/uhid` and the resulting FIDO hidraw device. UHID access is powerful. Do not make it world-writable or run the password manager as root. This path requires no credentialsd, daemon from this project, or browser extension.
 
 The device speaks CTAPHID and CTAP 2.0 for ES256 registration and assertion. It reports an external authenticator. Platform-only clients will not discover it. Confirm the RP ID in Bitwarden only for requests you started. A security key receives the client data hash and RP ID from the client and cannot authenticate a browser origin independently. Verification uses Bitwarden’s vault unlock during the operation or its master password prompt. Accounts without a configured master password may need to lock the vault first. Silent operations, hardware attestation, PIN management, and authenticator extensions are unsupported.
 
 ### KDE Plasma 6 and Secret Service
 
-Start a fresh desktop process with `--bitwarden-kwallet` to request the session bus names `org.kde.kwalletd6` and `org.freedesktop.secrets` independently. This requires Python 3 with dbus-python and PyGObject available to the system interpreter. Both flags can be combined. Existing name owners keep their names. Check ownership with `busctl --user status org.kde.kwalletd6` and `busctl --user status org.freedesktop.secrets`. To test without competing with an existing provider, use a separate login session or the isolated test below.
+On Linux the desktop app requests the session bus names `org.kde.kwalletd6` and `org.freedesktop.secrets` independently. This requires Python 3 with dbus-python and PyGObject available to the system interpreter. Use `--disable-bitwarden-kwallet` to skip both password services. The two disable flags can be combined. Existing name owners keep their names. Check ownership with `busctl --user status org.kde.kwalletd6` and `busctl --user status org.freedesktop.secrets`. To test without competing with an existing provider, use a separate login session or the isolated test below.
 
 This is a read-only password provider. It cannot store new secrets, migrate existing wallets or replace every KWallet API. Avoid disabling the existing wallet for applications that need writes, binary secrets, or encrypted D-Bus sessions. Secret Service supports only the plain session algorithm on the local user bus. Closing the app releases its names.
 
