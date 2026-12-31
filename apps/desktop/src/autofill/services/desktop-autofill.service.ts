@@ -57,6 +57,7 @@ import {
   AutofillSyncCommand,
 } from "../models/autofill-sync.command";
 import { CompletionCallback, IpcListenerBindFn } from "../models/ipc-handler.type";
+import { SystemRequest, SystemResult } from "../models/system-credential";
 
 import {
   CredentialNotFound,
@@ -65,6 +66,7 @@ import {
   type NativeWindowObject,
   type RpIdNotAllowedOperation,
 } from "./desktop-fido2-user-interface.service";
+import { matchesPassword } from "./system-password";
 
 /**
  * Derives an RP ID from the web vault URL for the purpose of excluding passkey
@@ -123,7 +125,68 @@ export class DesktopAutofillService implements OnDestroy {
       deviceType === DeviceType.MacOsDesktop || deviceType === DeviceType.WindowsDesktop;
   }
 
+  async systemCredential(
+    request: SystemRequest,
+    choose: (names: string[]) => Promise<number>,
+    onCancel: (cancel: () => void) => void,
+  ): Promise<SystemResult> {
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    onCancel(cancel);
+    const timer = setTimeout(cancel, 89000);
+    try {
+      if (request.kind === "create") {
+        return await this.doPasskeyRegistration(request.request, controller);
+      }
+      if (request.kind === "get") {
+        return await this.doPasskeyAssertion(request.request, controller);
+      }
+      const query =
+        request.kind === "lookup"
+          ? { kind: "secret" as const, attributes: request.attributes, caller: "" }
+          : request;
+      const id = (await firstValueFrom(this.accountService.activeAccount$))?.id;
+      const read = async () => {
+        if (!id || !(await this.doLockStatus()).isUnlocked) {
+          throw new Error("Vault locked");
+        }
+        const views = await firstValueFrom(this.cipherService.cipherViews$(id));
+        return Object.values(views ?? {}).filter((item) => matchesPassword(item, query));
+      };
+      const candidates = (await read()).map((item) => ({
+        id: item.id,
+        name: item.name,
+        username: item.login.username,
+      }));
+      if (request.kind === "lookup" || request.kind === "probe") {
+        return { found: candidates.length > 0 };
+      }
+      if (!candidates.length) {
+        throw new Error("No matching login");
+      }
+      const selected =
+        candidates[await choose(candidates.map((c) => c.name + " — " + (c.username ?? "")))];
+      const item =
+        selected &&
+        (await read()).find((c) => c.id === selected.id && c.login.username === selected.username);
+      if (
+        !item?.login.password ||
+        controller.signal.aborted ||
+        (await firstValueFrom(this.accountService.activeAccount$))?.id !== id ||
+        !(await this.doLockStatus()).isUnlocked
+      ) {
+        throw new Error("Unavailable");
+      }
+      return { username: item.login.username ?? "", password: item.login.password };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async init() {
+    ipc.autofill.desktopAutofill.listenSystemCredential?.((request, choose, signal) =>
+      this.systemCredential(request, choose, signal),
+    );
     // Don't block app startup on the main process registering the OS credential provider.
     this.ensureEnabled().catch((e: unknown) =>
       this.logService.error("[DesktopAutofillService]", "Failed to enable native autofill", e),

@@ -55,6 +55,12 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
         return context
     }
 
+    private func isCurrentRequest(_ context: String) -> Bool {
+        requestLock.lock()
+        defer { requestLock.unlock() }
+        return inFlightRequestContext == context
+    }
+
     // We changed the getClient method to be async, here's why:
     // This is so that we can check if the app is running, and launch it, without blocking the main thread
     // Blocking the main thread caused MacOS layouting to 'fail' or at least be very delayed, which caused our getWindowPositioning code to sent 0,0.
@@ -314,8 +320,7 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
      For now we just claim to always need UI displayed.
      */
     override func provideCredentialWithoutUserInteraction(for credentialRequest: any ASCredentialRequest) {
-       // We only support passkeys right now, so fail early on non-passkey requests.
-       let error = if credentialRequest is ASPasskeyCredentialRequest {
+       let error = if credentialRequest is ASPasskeyCredentialRequest || credentialRequest.credentialIdentity is ASPasswordCredentialIdentity {
            ASExtensionError(.userInteractionRequired)
        } else {
            ASExtensionError(.failed)
@@ -332,6 +337,14 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
      by completing the extension request with the associated ASPasswordCredential.
      */
     override func prepareInterfaceToProvideCredential(for credentialRequest: ASCredentialRequest) {
+        if let identity = credentialRequest.credentialIdentity as? ASPasswordCredentialIdentity {
+            guard let record = identity.recordIdentifier, !record.isEmpty else {
+                extensionContext.cancelRequest(withError: ASExtensionError(.credentialIdentityNotFound))
+                return
+            }
+            requestPassword(for: [identity.serviceIdentifier], record: record)
+            return
+        }
         let timeoutTimer = createTimer()
         if let request = credentialRequest as? ASPasskeyCredentialRequest {
             if let passkeyIdentity = request.credentialIdentity as? ASPasskeyCredentialIdentity {
@@ -526,11 +539,61 @@ class CredentialProviderViewController: ASCredentialProviderViewController {
         self.extensionContext.cancelRequest(withError: BitwardenError.Internal("Invalid registration request"))
     }
 
-    // We don't provide passwords yet, but Safari may still offer this extension for password
-    // fields and call this when the user selects it. Cancel immediately so the request doesn't hang.
+    // Manual password selection. No passwords are written to the identity store.
     override func prepareCredentialList(for serviceIdentifiers: [ASCredentialServiceIdentifier]) {
-        logger.log("[autofill-extension] prepareCredentialList(password) called; passwords are not supported")
-        self.extensionContext.cancelRequest(withError: ASExtensionError(.userCanceled))
+        requestPassword(for: serviceIdentifiers, record: nil)
+    }
+
+    private func requestPassword(for serviceIdentifiers: [ASCredentialServiceIdentifier], record: String?) {
+        guard let service = serviceIdentifiers.first,
+              let url = URLComponents(string: service.type == .domain
+                  ? "https://" + service.identifier : service.identifier),
+              url.scheme?.lowercased() == "https", let host = url.host, !host.isEmpty,
+              url.user == nil, url.password == nil else {
+            extensionContext.cancelRequest(withError: ASExtensionError(.credentialIdentityNotFound))
+            return
+        }
+        let port = url.port.flatMap { $0 == 443 ? nil : ":\($0)" } ?? ""
+        let origin = "https://" + host.lowercased() + port
+        let code = String(Int.random(in: 100000...999999))
+        view.isHidden = false
+        statusLabel.stringValue = "\(code) — \(origin)"
+        let timer = createTimer()
+
+        final class Reply: PasswordCallback {
+            weak var owner: CredentialProviderViewController?
+            let timer: DispatchWorkItem
+            let code: String
+            init(_ owner: CredentialProviderViewController, _ timer: DispatchWorkItem, _ code: String) {
+                self.code = code
+                self.owner = owner
+                self.timer = timer
+            }
+            func onComplete(credential: PasswordResponse) {
+                DispatchQueue.main.async {
+                    self.timer.cancel()
+                    guard let owner = self.owner, owner.isCurrentRequest(self.code) else { return }
+                    guard owner.takeInFlightContext() == self.code else { return }
+                    let password = ASPasswordCredential(user: credential.username, password: credential.password)
+                    owner.extensionContext.completeRequest(withSelectedCredential: password, completionHandler: nil)
+                }
+            }
+            func onError(error: BitwardenError) {
+                DispatchQueue.main.async {
+                    self.timer.cancel()
+                    guard let owner = self.owner, owner.isCurrentRequest(self.code) else { return }
+                    guard owner.takeInFlightContext() == self.code else { return }
+                    owner.extensionContext.cancelRequest(withError: ASExtensionError(.userCanceled))
+                }
+            }
+        }
+
+        beginRequest(code)
+        Task {
+            let client = await getClient()
+            guard self.isCurrentRequest(code) else { return }
+            client.preparePassword(request: PasswordRequest(origin: origin, code: code, record: record), callback: Reply(self, timer, code))
+        }
     }
 
     override func prepareCredentialList(for serviceIdentifiers: [ASCredentialServiceIdentifier], requestParameters: ASPasskeyCredentialRequestParameters) {

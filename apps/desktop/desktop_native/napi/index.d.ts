@@ -135,6 +135,22 @@ export declare namespace autofill {
     /** WebAuthn attestation object. */
     attestationObject: Array<number>
   }
+  /** Interactive AutoFill request from the macOS credential extension. */
+  export interface PasswordRequest {
+    /** Exact HTTPS origin selected by AuthenticationServices. */
+    origin: string
+    /** Code displayed in the requesting extension. */
+    code: string
+    /** Identity chosen in the operating system, if present. */
+    record?: string
+  }
+  /** One login approved for the current request. */
+  export interface PasswordResponse {
+    /** Selected account name. */
+    username: string
+    /** Password to return to AuthenticationServices. */
+    password: string
+  }
   /** Coordinates representing a point on the screen. */
   export interface Position {
     x: number
@@ -209,6 +225,7 @@ export declare namespace autofill {
     stop(): void
     completeRegistration(clientId: number, sequenceNumber: number, response: PasskeyRegistrationResponse): number
     completeAssertion(clientId: number, sequenceNumber: number, response: PasskeyAssertionResponse): number
+    completePassword(clientId: number, sequenceNumber: number, response: PasswordResponse): number
     completeLockStatus(clientId: number, sequenceNumber: number, response: LockStatusResponse): number
     completeWindowHandleQuery(clientId: number, sequenceNumber: number, response: WindowHandleQueryResponse): number
     completeError(clientId: number, sequenceNumber: number, error: string): number
@@ -248,6 +265,8 @@ export declare namespace autofill {
   assertionWithoutUserInterfaceCallback: { (error: null, clientId: number, sequenceNumber: number, message: PasskeyAssertionWithoutUserInterfaceRequest): void; (error: Error, clientId: number, sequenceNumber: number, message: null): void; }
   /** Function to execute when a notification of the autofill provider's status is received. */
   nativeStatusCallback: { (error: null, clientId: number, sequenceNumber: number, message: NativeStatus): void; (error: Error, clientId: number, sequenceNumber: number, message: null): void; }
+  /** Function to execute to retrieve a password. */
+  passwordCallback: { (error: null, clientId: number, sequenceNumber: number, message: PasswordRequest): void; (error: Error, clientId: number, sequenceNumber: number, message: null): void; }
   /** Function to execute to retrieve the lock status of the vault. */
   lockStatusCallback: { (error: null, clientId: number, sequenceNumber: number): void; (error: Error, clientId: number, sequenceNumber: number, message: null): void; }
   /** Function to execute to retrieve the native OS window handle of the main application. */

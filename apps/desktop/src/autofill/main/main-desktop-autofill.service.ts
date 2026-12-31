@@ -1,4 +1,4 @@
-import { ipcMain } from "electron";
+import { app, ipcMain } from "electron";
 
 import { LogService } from "@bitwarden/common/platform/abstractions/log.service";
 import { autofill, passkey_authenticator } from "@bitwarden/desktop-napi";
@@ -14,6 +14,9 @@ import {
   AutofillIpcRequest,
   AutofillIpcResponse,
 } from "../models/autofill-ipc-channels";
+
+import { startLinuxProvider } from "./linux-provider";
+import { SystemCredentialBroker } from "./system-credential";
 
 import AutofillIpcServer = autofill.AutofillIpcServer;
 import WindowHandleQueryResponse = autofill.WindowHandleQueryResponse;
@@ -46,12 +49,15 @@ export class DesktopAutofillMain {
   private messageBuffer: BufferedMessage[] = [];
   private listenerReady = false;
   private enabled = false;
+  private broker: SystemCredentialBroker;
   private completionCallbacks: Map<string, CompletionCallback<any>> = new Map();
 
   constructor(
     private logService: LogService,
     private windowMain: WindowMain,
-  ) {}
+  ) {
+    this.broker = new SystemCredentialBroker(windowMain);
+  }
 
   /**
    * Safely sends a message to the renderer, buffering it if the server isn't ready yet
@@ -87,6 +93,12 @@ export class DesktopAutofillMain {
    * via the {@link AutofillIpcChannelControl.Enable} channel.
    */
   init() {
+    if (process.platform === "linux" && app?.commandLine?.hasSwitch("bitwarden-kwallet")) {
+      startLinuxProvider(this.broker, this.logService, false);
+    }
+    if (process.platform === "linux" && app?.commandLine?.hasSwitch("bitwarden-fido2")) {
+      startLinuxProvider(this.broker, this.logService, true);
+    }
     ipcMain.handle(AutofillIpcChannelControl.Enable, (): Promise<boolean> => this.enable());
 
     // Read on demand rather than sent with each request: the handle belongs to
@@ -170,6 +182,38 @@ export class DesktopAutofillMain {
       assertionWithoutUserInterfaceCallback,
       nativeStatusCallback,
       lockStatusCallback,
+      passwordCallback: (
+        error: Error | null,
+        client: number,
+        sequence: number,
+        message: autofill.PasswordRequest | null,
+      ) => {
+        const fail = () => this.ipcServer?.completeError(client, sequence, "Password unavailable");
+        if (
+          error ||
+          process.platform !== "darwin" ||
+          !message ||
+          !/^[0-9]{6}$/.test(message.code)
+        ) {
+          fail();
+          return;
+        }
+        void this.broker
+          .request({
+            kind: "password",
+            origin: message.origin,
+            code: message.code,
+            record: message.record,
+          })
+          .then((result) => {
+            if ("password" in result) {
+              this.ipcServer?.completePassword(client, sequence, result);
+            } else {
+              fail();
+            }
+          })
+          .catch(fail);
+      },
       windowHandleQueryCallback,
       cancelRequestCallback,
     });

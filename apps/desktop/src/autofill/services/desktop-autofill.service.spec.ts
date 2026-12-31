@@ -18,7 +18,7 @@ import { LogService } from "@bitwarden/common/platform/abstractions/log.service"
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
-import { CipherType } from "@bitwarden/common/vault/enums";
+import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { LoginUriView } from "@bitwarden/common/vault/models/view/login-uri.view";
 
@@ -77,6 +77,46 @@ describe("DesktopAutofillService", () => {
       platformUtilsService,
       fido2UserInterfaceService,
     );
+  });
+
+  describe("interactive password provider", () => {
+    const query = { kind: "wallet" as const, folder: "folder", key: "key", caller: "test" };
+    beforeEach(() => {
+      accountService.activeAccount$ = of({ id: "user" } as any);
+      const item = {
+        id: "1",
+        name: "login",
+        viewPassword: true,
+        reprompt: CipherRepromptType.None,
+        type: CipherType.Login,
+        login: { username: "alice", password: "test-only" },
+        fields: [{ name: "KWallet", value: '["folder","key"]' }],
+      } as unknown as CipherView;
+      cipherService.cipherViews$.mockReturnValue(of([item]));
+    });
+    it("rechecks lock state after approval", async () => {
+      const choose = async () => {
+        activeAccountStatus$.next(AuthenticationStatus.Locked);
+        return 0;
+      };
+      await expect(service.systemCredential(query, choose, jest.fn())).rejects.toThrow();
+    });
+    it("returns only a selected login", async () => {
+      await expect(service.systemCredential(query, async () => 0, jest.fn())).resolves.toEqual({
+        username: "alice",
+        password: "test-only",
+      });
+      await expect(service.systemCredential(query, async () => -1, jest.fn())).rejects.toThrow();
+    });
+    it("rejects cancelled requests", async () => {
+      await expect(
+        service.systemCredential(
+          query,
+          async () => 0,
+          (abort) => abort(),
+        ),
+      ).rejects.toThrow();
+    });
   });
 
   describe("enabling native autofill", () => {

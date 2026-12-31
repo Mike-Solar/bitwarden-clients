@@ -130,6 +130,9 @@
     ]
   },
   "linux": {
+    "extraResources": [
+      { "from": "resources/linux-provider", "to": "linux-provider", "filter": ["*.py"] }
+    ],
     "category": "Utility",
     "synopsis": "A secure and free password manager for all of your devices.",
     "extraFiles": [

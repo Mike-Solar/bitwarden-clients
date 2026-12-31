@@ -4,6 +4,7 @@ uniffi::setup_scaffolding!("autofill_provider");
 
 mod assertion;
 mod lock_status;
+mod password;
 mod registration;
 mod window_handle_query;
 
@@ -41,6 +42,7 @@ pub use crate::{
         PasskeyAssertionWithoutUserInterfaceRequest, PreparePasskeyAssertionCallback,
     },
     lock_status::LockStatusResponse,
+    password::{PasswordCallback, PasswordRequest, PasswordResponse},
     registration::{
         PasskeyRegistrationRequest, PasskeyRegistrationResponse, PreparePasskeyRegistrationCallback,
     },
@@ -182,6 +184,7 @@ pub struct ExtensionRequestMessage {
 pub enum ExtensionRequest {
     CancelRequest(String),
     LockStatus,
+    Password(PasswordRequest),
     NativeStatus(NativeStatus),
     PasskeyAssertion(PasskeyAssertionRequest),
     PasskeyAssertionWithoutUserInterface(PasskeyAssertionWithoutUserInterfaceRequest),
@@ -368,7 +371,7 @@ impl AutofillProviderClient {
                             }
                         },
                         Err(e) => {
-                            error!(error = %e, %message, "Error deserializing message");
+                            error!(error = %e, "Error deserializing message");
                         }
                     };
                 }
@@ -396,6 +399,14 @@ impl AutofillProviderClient {
         tracing::trace!("Autofill provider attempting to connect to Electron IPC...");
         let path = desktop_core::ipc::path(IPC_PATH);
         Self::connect_to_path(path)
+    }
+
+    /// Ask for one explicitly approved login.
+    pub fn prepare_password(&self, request: PasswordRequest, callback: Arc<dyn PasswordCallback>) {
+        self.send_request(
+            ExtensionRequest::Password(request),
+            Some(Box::new(callback)),
+        );
     }
 
     /// Send a one-way key-value message to the desktop client.
@@ -767,7 +778,6 @@ mod tests {
                                 value: handler(msg.request),
                             })
                             .unwrap();
-                            tracing::debug!("{response}");
                             server.send(response).unwrap();
                         }
                     }
@@ -819,6 +829,33 @@ mod tests {
             .unwrap();
 
         assert!(matches!(response, Err(BitwardenError::Disconnected)));
+    }
+
+    #[test]
+    fn password_round_trip() {
+        let client = get_client(|request| {
+            let ExtensionRequest::Password(request) = request else {
+                return Err(BitwardenError::Internal("Unexpected request".to_string()));
+            };
+            assert_eq!(request.origin, "https://example.test");
+            assert_eq!(request.record.as_deref(), Some("item"));
+            Ok(json!({"username":"test", "password":"fixture"}))
+        });
+        let callback = Arc::new(TimedCallback::<super::PasswordResponse>::new());
+        client.prepare_password(
+            super::PasswordRequest {
+                origin: "https://example.test".into(),
+                code: "123456".into(),
+                record: Some("item".into()),
+            },
+            callback.clone(),
+        );
+        let login = callback
+            .wait_for_response(Duration::from_secs(3), None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(login.username, "test");
+        assert_eq!(login.password, "fixture");
     }
 
     #[test]

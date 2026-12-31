@@ -4,7 +4,7 @@ pub mod autofill {
         BitwardenError, ExtensionRequest, ExtensionRequestMessage, LockStatusResponse,
         NativeStatus, PasskeyAssertionRequest, PasskeyAssertionResponse,
         PasskeyAssertionWithoutUserInterfaceRequest, PasskeyRegistrationRequest,
-        PasskeyRegistrationResponse, WindowHandleQueryResponse,
+        PasskeyRegistrationResponse, PasswordRequest, PasswordResponse, WindowHandleQueryResponse,
     };
     use desktop_core::ipc::server::{Message, MessageType};
     use napi::{
@@ -75,6 +75,13 @@ pub mod autofill {
         }")]
         pub native_status_callback: ThreadsafeFunction<FnArgs<(u32, u32, NativeStatus)>>,
 
+        /// Function to execute to retrieve a password.
+        #[napi(ts_type = "{ \
+            (error: null, clientId: number, sequenceNumber: number, message: PasswordRequest): void; \
+            (error: Error, clientId: number, sequenceNumber: number, message: null): void; \
+        }")]
+        pub password_callback: ThreadsafeFunction<FnArgs<(u32, u32, PasswordRequest)>>,
+
         /// Function to execute to retrieve the lock status of the vault.
         #[napi(ts_type = "{ \
             (error: null, clientId: number, sequenceNumber: number): void; \
@@ -144,6 +151,13 @@ pub mod autofill {
                                 ExtensionRequest::CancelRequest(context) => {
                                     let params = (client_id, msg.sequence_number, context);
                                     callbacks.cancel_request_callback.call(
+                                        Ok(params.into()),
+                                        ThreadsafeFunctionCallMode::NonBlocking,
+                                    );
+                                }
+                                ExtensionRequest::Password(request) => {
+                                    let params = (client_id, msg.sequence_number, request);
+                                    callbacks.password_callback.call(
                                         Ok(params.into()),
                                         ThreadsafeFunctionCallMode::NonBlocking,
                                     );
@@ -250,6 +264,20 @@ pub mod autofill {
             client_id: u32,
             sequence_number: u32,
             response: PasskeyAssertionResponse,
+        ) -> napi::Result<u32> {
+            let message = PasskeyMessage {
+                sequence_number,
+                value: Ok(response),
+            };
+            self.send(client_id, serde_json::to_string(&message).unwrap())
+        }
+
+        #[napi]
+        pub fn complete_password(
+            &self,
+            client_id: u32,
+            sequence_number: u32,
+            response: PasswordResponse,
         ) -> napi::Result<u32> {
             let message = PasskeyMessage {
                 sequence_number,

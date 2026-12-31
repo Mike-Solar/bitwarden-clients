@@ -14,8 +14,39 @@ import {
   AutofillIpcResponse,
 } from "./models/autofill-ipc-channels";
 import { CompletionCallback, IpcListener } from "./models/ipc-handler.type";
+import type { SystemRequest, SystemResult } from "./models/system-credential";
 
 export const DesktopAutofillPreload = {
+  listenSystemCredential: (
+    fn: (
+      request: SystemRequest,
+      choose: (names: string[]) => Promise<number>,
+      onCancel: (cancel: () => void) => void,
+    ) => Promise<SystemResult>,
+  ) => {
+    ipcRenderer.on("system-credential", async (_event, id: string, request: SystemRequest) => {
+      const channel = "system-credential:" + id;
+      const controller = new AbortController();
+      const cancel = (_event: Electron.IpcRendererEvent, token: string) => {
+        if (token === id) {
+          controller.abort();
+        }
+      };
+      ipcRenderer.on("system-credential-cancel", cancel);
+      try {
+        const result = await fn(
+          request,
+          (names) => ipcRenderer.invoke(channel, names),
+          (callback) => controller.signal.addEventListener("abort", callback, { once: true }),
+        );
+        ipcRenderer.send(channel, result);
+      } catch {
+        ipcRenderer.send(channel, null);
+      } finally {
+        ipcRenderer.removeListener("system-credential-cancel", cancel);
+      }
+    });
+  },
   runCommand: <C extends AutofillCommand>(
     params: RunCommandParams<C>,
   ): Promise<RunCommandResult<C>> =>

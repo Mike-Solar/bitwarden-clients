@@ -196,6 +196,7 @@ import { DesktopAutotypeGaPolicyService } from "../../autofill/services/desktop-
 import { DesktopAutotypeMvpService } from "../../autofill/services/desktop-autotype-mvp.service";
 import { DesktopAutotypeDefaultSettingPolicy } from "../../autofill/services/desktop-autotype-policy.service";
 import { DesktopAutotypeService } from "../../autofill/services/desktop-autotype.service";
+import { DesktopFido2LinuxUserVerificationService } from "../../autofill/services/desktop-fido2-linux-user-verification.service";
 import { DesktopFido2MacOsUserVerificationService } from "../../autofill/services/desktop-fido2-macos-user-verification.service";
 import { DesktopFido2UnsupportedUserVerificationService } from "../../autofill/services/desktop-fido2-unsupported-user-verification.service";
 import { DesktopFido2UserInterfaceService } from "../../autofill/services/desktop-fido2-user-interface.service";
@@ -542,8 +543,11 @@ const safeProviders: SafeProvider[] = [
       platformUtilsService: PlatformUtilsServiceAbstraction,
       i18nService: I18nServiceAbstraction,
       logService: LogServiceAbstraction,
+      reprompt: PasswordRepromptService,
     ): DesktopFido2UserVerificationService => {
       switch (platformUtilsService.getDevice()) {
+        case DeviceType.LinuxDesktop:
+          return new DesktopFido2LinuxUserVerificationService(reprompt);
         case DeviceType.MacOsDesktop:
           return new DesktopFido2MacOsUserVerificationService(i18nService, logService);
         case DeviceType.WindowsDesktop:
@@ -552,7 +556,12 @@ const safeProviders: SafeProvider[] = [
           return new DesktopFido2UnsupportedUserVerificationService(logService);
       }
     },
-    deps: [PlatformUtilsServiceAbstraction, I18nServiceAbstraction, LogServiceAbstraction],
+    deps: [
+      PlatformUtilsServiceAbstraction,
+      I18nServiceAbstraction,
+      LogServiceAbstraction,
+      PasswordRepromptService,
+    ],
   }),
   safeProvider({
     provide: DesktopFido2UserInterfaceService,
