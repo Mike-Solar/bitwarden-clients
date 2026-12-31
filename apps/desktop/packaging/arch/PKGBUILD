@@ -1,7 +1,7 @@
 # Run from apps/desktop/packaging/arch after building dist/linux-unpacked.
 pkgname=bitwarden-clients
 pkgver=2026.12.0
-pkgrel=5
+pkgrel=6
 pkgdesc='Bitwarden desktop fork with KWallet reads and a virtual FIDO2 security key'
 arch=('x86_64')
 url='https://github.com/Mike-Solar/bitwarden-clients'
@@ -22,7 +22,7 @@ package() {
   local app="$desktop/dist/linux-unpacked"
   local size
   for file in bitwarden bitwarden-app desktop_proxy libprocess_isolation.so resources/app.asar \
-              resources/linux-provider/provider.py resources/linux-provider/fido.py; do
+              resources/linux-provider/shortcut.py resources/linux-provider/provider.py resources/linux-provider/fido.py; do
     [[ -s "$app/$file" ]] || { error "Missing $file"; return 1; }
   done
   install -d "$target" "$pkgdir/usr/bin"

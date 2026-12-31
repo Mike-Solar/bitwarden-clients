@@ -1,6 +1,10 @@
 // MVP, delete with PM-41067
 
-import { ipcMain, globalShortcut } from "electron";
+import { spawn } from "node:child_process";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+
+import { app, ipcMain, globalShortcut, Notification } from "electron";
 
 import { autotype_mvp } from "@bitwarden/desktop-napi";
 import { LogService } from "@bitwarden/logging";
@@ -14,6 +18,12 @@ import { AUTOTYPE_MVP_IPC_CHANNELS } from "../models/ipc-channels";
 import { AutotypeKeyboardShortcut } from "../models/main-autotype-keyboard-shortcut";
 
 export class MainDesktopAutotypeMvpService {
+  private readonly kde =
+    process.platform === "linux" &&
+    process.env.XDG_CURRENT_DESKTOP?.split(":").includes("KDE") &&
+    !!(process.env.WAYLAND_DISPLAY || process.env.XDG_SESSION_TYPE === "wayland");
+  private shortcutProcess?: ReturnType<typeof spawn>;
+  private kdeEnabled = false;
   private requestId = 0;
   private pendingRequest?: number;
   private autotypeKeyboardShortcut: AutotypeKeyboardShortcut;
@@ -67,6 +77,10 @@ export class MainDesktopAutotypeMvpService {
             this.doAutotype(vaultData, this.autotypeKeyboardShortcut.getArrayFormat());
           } catch {
             this.logService.error("Autotype failed or the target window changed.");
+            this.notify(
+              "输入失败。请检查窗口焦点、ydotoold 和字符支持。",
+              "Check window focus, ydotoold and keyboard support.",
+            );
           }
         }
       },
@@ -75,18 +89,71 @@ export class MainDesktopAutotypeMvpService {
     ipcMain.on(
       AUTOTYPE_MVP_IPC_CHANNELS.EXECUTION_ERROR,
       (_event, matchError: AutotypeMatchError) => {
-        this.logService.debug(
-          AUTOTYPE_MVP_IPC_CHANNELS.EXECUTION_ERROR,
-          "No match for window: " + matchError.windowTitle,
+        this.notify(
+          "未找到唯一可用的登录项。请检查 apptitle:// 窗口标题匹配。",
+          "No unique eligible login. Check the apptitle:// window title match.",
         );
         this.logService.error(AUTOTYPE_MVP_IPC_CHANNELS.EXECUTION_ERROR, matchError.errorMessage);
       },
     );
   }
 
+  private notify(zh: string, en: string) {
+    if (this.kde && Notification.isSupported()) {
+      new Notification({
+        title: "Bitwarden",
+        body: app.getLocale().startsWith("zh") ? zh : en,
+      }).show();
+    }
+  }
+
+  private startKdeShortcut() {
+    if (this.shortcutProcess) {
+      return;
+    }
+    const directory = app.isPackaged
+      ? process.resourcesPath
+      : join(app.getAppPath(), "..", "resources");
+    const child = spawn("/usr/bin/python3", [
+      "-I",
+      join(directory, "linux-provider", "shortcut.py"),
+      ...this.autotypeKeyboardShortcut.getArrayFormat(),
+    ]);
+    this.shortcutProcess = child;
+    child.stderr.resume();
+    child.on("error", () => this.logService.error("KDE shortcut helper unavailable."));
+    child.stdin.on("error", () => this.logService.error("KDE shortcut pipe closed."));
+    createInterface({ input: child.stdout }).on("line", (line) => {
+      if (line === "activate" && this.kdeEnabled && child.stdin.writable) {
+        this.activate();
+      }
+    });
+    child.once("close", () => {
+      this.shortcutProcess = undefined;
+      if (!this.kdeEnabled) {
+        return;
+      }
+      if (child.stdin.writableEnded) {
+        // A reconfiguration must wait for the old KDE action to be removed.
+        this.startKdeShortcut();
+      } else {
+        this.kdeEnabled = false;
+        this.notify(
+          "KDE 快捷键注册失败。请检查快捷键冲突或更换组合键。",
+          "KDE shortcut registration failed. Check for conflicts or choose another shortcut.",
+        );
+      }
+    });
+  }
+
   // Deregister the keyboard shortcut if registered.
   disableAutotype() {
     this.pendingRequest = undefined;
+    if (this.kde) {
+      this.kdeEnabled = false;
+      this.shortcutProcess?.stdin?.end();
+      return;
+    }
     const formattedKeyboardShortcut = this.autotypeKeyboardShortcut.getElectronFormat();
 
     if (globalShortcut.isRegistered(formattedKeyboardShortcut)) {
@@ -109,6 +176,11 @@ export class MainDesktopAutotypeMvpService {
 
   // Register the current keyboard shortcut if not already registered.
   private enableAutotype() {
+    if (this.kde) {
+      this.kdeEnabled = true;
+      this.startKdeShortcut();
+      return;
+    }
     const formattedKeyboardShortcut = this.autotypeKeyboardShortcut.getElectronFormat();
     if (globalShortcut.isRegistered(formattedKeyboardShortcut)) {
       this.logService.debug(
@@ -117,35 +189,37 @@ export class MainDesktopAutotypeMvpService {
       return;
     }
 
-    const result = globalShortcut.register(
-      this.autotypeKeyboardShortcut.getElectronFormat(),
-      () => {
-        if (this.windowMain.win != null && !this.windowMain.win.isDestroyed()) {
-          this.pendingRequest = undefined;
-          let windowTitle: string;
-          try {
-            windowTitle = autotype_mvp.getForegroundWindowTitle();
-          } catch {
-            this.logService.error("Autotype could not read the active window.");
-            return;
-          }
-
-          this.pendingRequest = ++this.requestId;
-          this.windowMain.win.webContents.send(AUTOTYPE_MVP_IPC_CHANNELS.LISTEN, {
-            windowTitle,
-            requestId: this.pendingRequest,
-          });
-        } else {
-          this.logService.debug(
-            "Autotype keyboard shortcut activated, but the main window does not exist.",
-          );
-        }
-      },
-    );
-
+    const result = globalShortcut.register(formattedKeyboardShortcut, () => this.activate());
     result
       ? this.logService.debug("Autotype enabled.")
       : this.logService.error("Failed to enable Autotype.");
+  }
+
+  private activate() {
+    if (this.windowMain.win != null && !this.windowMain.win.isDestroyed()) {
+      this.pendingRequest = undefined;
+      let windowTitle: string;
+      try {
+        windowTitle = autotype_mvp.getForegroundWindowTitle();
+      } catch {
+        this.logService.error("Autotype could not read the active window.");
+        this.notify(
+          "无法通过 KWin 读取活动窗口。",
+          "Could not read the active window through KWin.",
+        );
+        return;
+      }
+
+      this.pendingRequest = ++this.requestId;
+      this.windowMain.win.webContents.send(AUTOTYPE_MVP_IPC_CHANNELS.LISTEN, {
+        windowTitle,
+        requestId: this.pendingRequest,
+      });
+    } else {
+      this.logService.debug(
+        "Autotype keyboard shortcut activated, but the main window does not exist.",
+      );
+    }
   }
 
   // Set the keyboard shortcut if it differs from the present one. If
@@ -154,9 +228,9 @@ export class MainDesktopAutotypeMvpService {
     if (
       keyboardShortcut.getElectronFormat() !== this.autotypeKeyboardShortcut.getElectronFormat()
     ) {
-      const registered = globalShortcut.isRegistered(
-        this.autotypeKeyboardShortcut.getElectronFormat(),
-      );
+      const registered = this.kde
+        ? this.kdeEnabled
+        : globalShortcut.isRegistered(this.autotypeKeyboardShortcut.getElectronFormat());
       if (registered) {
         this.disableAutotype();
       }

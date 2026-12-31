@@ -2,6 +2,10 @@
 
 // MVP, delete with PM-41067
 
+import { spawn } from "node:child_process";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+
 import { TestBed } from "@angular/core/testing";
 import { ipcMain, globalShortcut } from "electron";
 
@@ -17,8 +21,11 @@ import { AutotypeKeyboardShortcut } from "../models/main-autotype-keyboard-short
 
 import { MainDesktopAutotypeMvpService } from "./main-desktop-autotype-mvp.service";
 
+jest.mock("node:child_process", () => ({ spawn: jest.fn() }));
+
 // Mock electron modules
 jest.mock("electron", () => ({
+  app: { isPackaged: false, getAppPath: () => "/app/build" },
   ipcMain: {
     on: jest.fn(),
     removeAllListeners: jest.fn(),
@@ -56,7 +63,9 @@ describe("MainDesktopAutotypeMvpService", () => {
   let mockWindowMain: jest.Mocked<WindowMain>;
   let ipcHandlers: Map<string, Function>;
 
+  afterEach(() => jest.restoreAllMocks());
   beforeEach(() => {
+    jest.replaceProperty(process, "env", { ...process.env, XDG_CURRENT_DESKTOP: "test" });
     // Track IPC handlers
     ipcHandlers = new Map();
     (ipcMain.on as jest.Mock).mockImplementation((channel: string, handler: Function) => {
@@ -100,6 +109,42 @@ describe("MainDesktopAutotypeMvpService", () => {
   afterEach(() => {
     ipcHandlers.clear(); // Clear handler map
     service.dispose();
+  });
+
+  it("routes KDE activation to the vault and closes the helper when locked", () => {
+    if (process.platform !== "linux") {
+      return;
+    }
+    jest.replaceProperty(process, "env", {
+      ...process.env,
+      XDG_CURRENT_DESKTOP: "KDE",
+      XDG_SESSION_TYPE: "wayland",
+    });
+    const child = Object.assign(new EventEmitter(), {
+      stdin: new PassThrough(),
+      stdout: new PassThrough(),
+      stderr: new PassThrough(),
+    });
+    (spawn as jest.Mock).mockReturnValue(child);
+    (autotype_mvp.getForegroundWindowTitle as jest.Mock).mockReturnValue("Example");
+    service = new MainDesktopAutotypeMvpService(mockLogService, mockWindowMain);
+    const toggle = ipcHandlers.get(AUTOTYPE_MVP_IPC_CHANNELS.TOGGLE);
+    toggle({}, true);
+    expect(spawn).toHaveBeenCalledWith("/usr/bin/python3", [
+      "-I",
+      expect.stringContaining("shortcut.py"),
+      "Control",
+      "Alt",
+      "B",
+    ]);
+    child.stdout.write("ready\nactivate\n");
+    expect(mockWindowMain.win.webContents.send).toHaveBeenCalledTimes(1);
+    toggle({}, false);
+    expect(child.stdin.writableEnded).toBe(true);
+    child.stdout.write("activate\n");
+    expect(mockWindowMain.win.webContents.send).toHaveBeenCalledTimes(1);
+    child.stdout.end();
+    child.emit("close");
   });
 
   describe("constructor", () => {
@@ -331,7 +376,7 @@ describe("MainDesktopAutotypeMvpService", () => {
       const errorHandler = ipcHandlers.get(AUTOTYPE_MVP_IPC_CHANNELS.EXECUTION_ERROR);
       errorHandler({}, matchError);
 
-      expect(mockLogService.debug).toHaveBeenCalledWith(
+      expect(mockLogService.debug).not.toHaveBeenCalledWith(
         AUTOTYPE_MVP_IPC_CHANNELS.EXECUTION_ERROR,
         "No match for window: Test Window",
       );
