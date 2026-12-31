@@ -204,12 +204,12 @@ describe("DesktopAutotypeMvpService", () => {
       expect(global.ipc.autofill.autotypeMvp.listenRequest).toHaveBeenCalled();
     });
 
-    it("should not initialize on non-Windows platforms", async () => {
+    it("should initialize on macOS", async () => {
       mockPlatformUtilsService.getDevice.mockReturnValue(DeviceType.MacOsDesktop);
 
       await service.init();
 
-      expect(global.ipc.autofill.autotypeMvp.listenRequest).not.toHaveBeenCalled();
+      expect(global.ipc.autofill.autotypeMvp.listenRequest).toHaveBeenCalled();
     });
 
     it("should configure autotype when keyboard shortcut changes", async () => {
@@ -247,7 +247,7 @@ describe("DesktopAutotypeMvpService", () => {
       expect(global.ipc.autofill.autotypeMvp.toggle).not.toHaveBeenCalledWith(false);
     });
 
-    it("should not toggle autotype on when both feature flags are disabled", async () => {
+    it("should toggle autotype on when both feature flags are disabled", async () => {
       autotypeEnabledSubject.next(true);
       mvpFeatureFlagSubject.next(false);
       gaFeatureFlagSubject.next(false);
@@ -257,9 +257,8 @@ describe("DesktopAutotypeMvpService", () => {
       // Allow observables to emit
       await new Promise((resolve) => setTimeout(resolve, 0));
 
-      // Off/Off resolves to `Off`, so the MVP hotkey must not be armed
-      expect(global.ipc.autofill.autotypeMvp.toggle).toHaveBeenCalledWith(false);
-      expect(global.ipc.autofill.autotypeMvp.toggle).not.toHaveBeenCalledWith(true);
+      expect(global.ipc.autofill.autotypeMvp.toggle).toHaveBeenCalledWith(true);
+      expect(global.ipc.autofill.autotypeMvp.toggle).not.toHaveBeenCalledWith(false);
     });
 
     it("should not toggle autotype on when both the MVP and GA feature flags are enabled", async () => {

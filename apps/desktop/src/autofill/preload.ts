@@ -44,6 +44,7 @@ const autotypeMvp = {
         _event,
         data: {
           windowTitle: string;
+          requestId: number;
         },
       ) => {
         const { windowTitle } = data;
@@ -59,7 +60,7 @@ const autotypeMvp = {
           }
 
           if (vaultData !== null) {
-            ipcRenderer.send(AUTOTYPE_MVP_IPC_CHANNELS.EXECUTE, vaultData);
+            ipcRenderer.send(AUTOTYPE_MVP_IPC_CHANNELS.EXECUTE, vaultData, data.requestId);
           }
         });
       },

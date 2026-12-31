@@ -236,6 +236,22 @@ describe("MainDesktopAutotypeMvpService", () => {
   });
 
   describe("EXECUTE handler", () => {
+    beforeEach(() => {
+      (autotype_mvp.getForegroundWindowTitle as jest.Mock).mockReturnValue("Notepad");
+      ipcHandlers.get(AUTOTYPE_MVP_IPC_CHANNELS.TOGGLE)!({}, true);
+      (globalShortcut.register as jest.Mock).mock.calls[0][1]();
+    });
+
+    it("rejects a stale reply after a second activation", () => {
+      (globalShortcut.register as jest.Mock).mock.calls[0][1]();
+      ipcHandlers.get(AUTOTYPE_MVP_IPC_CHANNELS.EXECUTE)!(
+        { sender: mockWindowMain.win.webContents },
+        { username: "a", password: "b" },
+        1,
+      );
+      expect(autotype_mvp.typeInput).not.toHaveBeenCalled();
+    });
+
     it("should execute autotype with valid vault data", async () => {
       const vaultData: AutotypeVaultData = {
         username: "testuser",
@@ -247,7 +263,7 @@ describe("MainDesktopAutotypeMvpService", () => {
         .mockReturnValue(["Control", "Alt", "B"]);
 
       const executeHandler = ipcHandlers.get(AUTOTYPE_MVP_IPC_CHANNELS.EXECUTE);
-      await executeHandler({}, vaultData);
+      await executeHandler({ sender: mockWindowMain.win.webContents }, vaultData, 1);
 
       expect(autotype_mvp.typeInput).toHaveBeenCalledWith(expect.any(Array), [
         "Control",
@@ -263,7 +279,7 @@ describe("MainDesktopAutotypeMvpService", () => {
       };
 
       const executeHandler = ipcHandlers.get(AUTOTYPE_MVP_IPC_CHANNELS.EXECUTE);
-      executeHandler({}, vaultData);
+      executeHandler({ sender: mockWindowMain.win.webContents }, vaultData, 1);
 
       expect(autotype_mvp.typeInput).not.toHaveBeenCalled();
     });
@@ -275,7 +291,7 @@ describe("MainDesktopAutotypeMvpService", () => {
       };
 
       const executeHandler = ipcHandlers.get(AUTOTYPE_MVP_IPC_CHANNELS.EXECUTE);
-      executeHandler({}, vaultData);
+      executeHandler({ sender: mockWindowMain.win.webContents }, vaultData, 1);
 
       expect(autotype_mvp.typeInput).not.toHaveBeenCalled();
     });
@@ -295,7 +311,7 @@ describe("MainDesktopAutotypeMvpService", () => {
       };
 
       const executeHandler = ipcHandlers.get(AUTOTYPE_MVP_IPC_CHANNELS.EXECUTE);
-      executeHandler({}, vaultData);
+      executeHandler({ sender: mockWindowMain.win.webContents }, vaultData, 1);
 
       // Verify the input array contains char codes for "user\tpass"
       const expectedPattern = "user\tpass";
@@ -412,7 +428,7 @@ describe("MainDesktopAutotypeMvpService", () => {
       expect(autotype_mvp.getForegroundWindowTitle).toHaveBeenCalled();
       expect(mockWindowMain.win.webContents.send).toHaveBeenCalledWith(
         AUTOTYPE_MVP_IPC_CHANNELS.LISTEN,
-        { windowTitle: "Notepad" },
+        { windowTitle: "Notepad", requestId: 1 },
       );
     });
 

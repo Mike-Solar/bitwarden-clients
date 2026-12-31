@@ -14,6 +14,8 @@ import { AUTOTYPE_MVP_IPC_CHANNELS } from "../models/ipc-channels";
 import { AutotypeKeyboardShortcut } from "../models/main-autotype-keyboard-shortcut";
 
 export class MainDesktopAutotypeMvpService {
+  private requestId = 0;
+  private pendingRequest?: number;
   private autotypeKeyboardShortcut: AutotypeKeyboardShortcut;
 
   constructor(
@@ -46,14 +48,29 @@ export class MainDesktopAutotypeMvpService {
       this.setKeyboardShortcut(newKeyboardShortcut);
     });
 
-    ipcMain.on(AUTOTYPE_MVP_IPC_CHANNELS.EXECUTE, (_event, vaultData: AutotypeVaultData) => {
-      if (
-        stringIsNotUndefinedNullAndEmpty(vaultData.username) &&
-        stringIsNotUndefinedNullAndEmpty(vaultData.password)
-      ) {
-        this.doAutotype(vaultData, this.autotypeKeyboardShortcut.getArrayFormat());
-      }
-    });
+    ipcMain.on(
+      AUTOTYPE_MVP_IPC_CHANNELS.EXECUTE,
+      (event, vaultData: AutotypeVaultData, requestId: number) => {
+        if (
+          this.pendingRequest === undefined ||
+          requestId !== this.pendingRequest ||
+          event.sender !== this.windowMain.win?.webContents
+        ) {
+          return;
+        }
+        this.pendingRequest = undefined;
+        if (
+          stringIsNotUndefinedNullAndEmpty(vaultData.username) &&
+          stringIsNotUndefinedNullAndEmpty(vaultData.password)
+        ) {
+          try {
+            this.doAutotype(vaultData, this.autotypeKeyboardShortcut.getArrayFormat());
+          } catch {
+            this.logService.error("Autotype failed or the target window changed.");
+          }
+        }
+      },
+    );
 
     ipcMain.on(
       AUTOTYPE_MVP_IPC_CHANNELS.EXECUTION_ERROR,
@@ -69,6 +86,7 @@ export class MainDesktopAutotypeMvpService {
 
   // Deregister the keyboard shortcut if registered.
   disableAutotype() {
+    this.pendingRequest = undefined;
     const formattedKeyboardShortcut = this.autotypeKeyboardShortcut.getElectronFormat();
 
     if (globalShortcut.isRegistered(formattedKeyboardShortcut)) {
@@ -103,10 +121,19 @@ export class MainDesktopAutotypeMvpService {
       this.autotypeKeyboardShortcut.getElectronFormat(),
       () => {
         if (this.windowMain.win != null && !this.windowMain.win.isDestroyed()) {
-          const windowTitle = autotype_mvp.getForegroundWindowTitle();
+          this.pendingRequest = undefined;
+          let windowTitle: string;
+          try {
+            windowTitle = autotype_mvp.getForegroundWindowTitle();
+          } catch {
+            this.logService.error("Autotype could not read the active window.");
+            return;
+          }
 
+          this.pendingRequest = ++this.requestId;
           this.windowMain.win.webContents.send(AUTOTYPE_MVP_IPC_CHANNELS.LISTEN, {
             windowTitle,
+            requestId: this.pendingRequest,
           });
         } else {
           this.logService.debug(

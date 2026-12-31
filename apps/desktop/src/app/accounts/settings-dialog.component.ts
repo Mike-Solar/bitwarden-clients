@@ -28,7 +28,6 @@ import {
   PremiumUpgradeNudgeService,
 } from "@bitwarden/common/billing/abstractions/premium-upgrade-nudge.service";
 import { AutotypeFeatureFlagState } from "@bitwarden/common/desktop-native/enums/autotype-feature-flag-state.enum";
-import { autotypeFeatureFlagState$ } from "@bitwarden/common/desktop-native/services/autotype-feature-flags";
 import { DeviceType } from "@bitwarden/common/enums";
 import { FeatureFlag } from "@bitwarden/common/enums/feature-flag.enum";
 import { PinServiceAbstraction } from "@bitwarden/common/key-management/pin/pin.service.abstraction";
@@ -80,6 +79,7 @@ import {
   DesktopAutofillService,
   PasskeyProviderState,
 } from "../../autofill/services/desktop-autofill.service";
+import { desktopAutotypeMode$ } from "../../autofill/services/desktop-autotype-mode";
 import { DesktopAutotypeMvpService } from "../../autofill/services/desktop-autotype-mvp.service";
 import { DesktopAutotypeService } from "../../autofill/services/desktop-autotype.service";
 import { DesktopPremiumUpgradePromptService } from "../../billing/services/desktop-premium-upgrade-prompt.service";
@@ -307,9 +307,8 @@ export class SettingsDialogComponent implements OnInit {
   async ngOnInit() {
     void this.loadPasskeyProviderSetting();
 
-    // Autotype is for Windows initially
-    if (this.isWindows) {
-      autotypeFeatureFlagState$(this.configService)
+    if (this.isWindows || this.isMac || this.isLinux) {
+      desktopAutotypeMode$(this.configService, this.platformUtilsService.getDevice())
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe((state) => {
           this.showEnableAutotype.set(state === AutotypeFeatureFlagState.Mvp);
@@ -366,7 +365,7 @@ export class SettingsDialogComponent implements OnInit {
     };
     this.form.setValue(initialValues, { emitEvent: false });
 
-    if (this.isWindows) {
+    if (this.isWindows || this.isMac || this.isLinux) {
       this.billingAccountProfileStateService
         .hasPremiumFromAnySource$(this.currentUserId())
         .pipe(takeUntilDestroyed(this.destroyRef))

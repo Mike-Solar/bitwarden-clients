@@ -8,6 +8,8 @@ mod modifier_keys;
 #[cfg(target_os = "windows")]
 pub(crate) use modifier_keys::*;
 
+#[cfg(not(windows))]
+mod portable;
 #[cfg_attr(target_os = "linux", path = "linux.rs")]
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
 #[cfg_attr(target_os = "windows", path = "windows/mod.rs")]
@@ -21,6 +23,9 @@ mod windowing;
 /// issue obtaining the window title. Detailed reasons will
 /// vary based on platform implementation.
 pub fn get_foreground_window_title() -> Result<String> {
+    #[cfg(not(windows))]
+    return portable::capture();
+    #[cfg(windows)]
     windowing::get_foreground_window_title()
 }
 
@@ -37,5 +42,11 @@ pub fn get_foreground_window_title() -> Result<String> {
 /// issue in typing the input. Detailed reasons will
 /// vary based on platform implementation.
 pub fn type_input(input: &[u16], keyboard_shortcut: &[String]) -> Result<()> {
+    #[cfg(not(windows))]
+    {
+        let _ = keyboard_shortcut;
+        return portable::fill(input);
+    }
+    #[cfg(windows)]
     windowing::type_input(input, keyboard_shortcut)
 }

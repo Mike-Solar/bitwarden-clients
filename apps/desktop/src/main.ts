@@ -143,6 +143,19 @@ export class Main {
     }
 
     // Chromium reads its command line switches before "ready", so this has to happen here.
+    if (
+      process.platform === "linux" &&
+      process.env.XDG_CURRENT_DESKTOP?.split(":").includes("KDE") &&
+      (process.env.WAYLAND_DISPLAY || process.env.XDG_SESSION_TYPE === "wayland")
+    ) {
+      const features = app.commandLine.getSwitchValue("enable-features").split(",").filter(Boolean);
+      if (!features.includes("GlobalShortcutsPortal")) {
+        app.commandLine.appendSwitch(
+          "enable-features",
+          [...features, "GlobalShortcutsPortal"].join(","),
+        );
+      }
+    }
     if (shouldBypassXdgPortalFileDialogs()) {
       app.commandLine.appendSwitch(
         "xdg-portal-required-version",

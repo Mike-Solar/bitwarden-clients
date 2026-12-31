@@ -20,7 +20,6 @@ import { AuthService } from "@bitwarden/common/auth/abstractions/auth.service";
 import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authentication-status";
 import { BillingAccountProfileStateService } from "@bitwarden/common/billing/abstractions";
 import { AutotypeFeatureFlagState } from "@bitwarden/common/desktop-native/enums/autotype-feature-flag-state.enum";
-import { autotypeFeatureFlagState$ } from "@bitwarden/common/desktop-native/services/autotype-feature-flags";
 import { DeviceType } from "@bitwarden/common/enums";
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
@@ -30,6 +29,7 @@ import {
   KeyDefinition,
 } from "@bitwarden/common/platform/state";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
+import { CipherRepromptType } from "@bitwarden/common/vault/enums";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { LogService } from "@bitwarden/logging";
 import { UserId } from "@bitwarden/user-core";
@@ -38,6 +38,7 @@ import { AutotypeConfig } from "../models/autotype-config";
 import { AutotypeVaultData } from "../models/autotype-vault-data";
 import { DEFAULT_KEYBOARD_SHORTCUT } from "../models/main-autotype-keyboard-shortcut";
 
+import { desktopAutotypeMode$ } from "./desktop-autotype-mode";
 import { DesktopAutotypeDefaultSettingPolicy } from "./desktop-autotype-policy.service";
 
 export const AUTOTYPE_ENABLED = new KeyDefinition<boolean | null>(
@@ -113,14 +114,18 @@ export class DesktopAutotypeMvpService implements OnDestroy {
   }
 
   async init() {
-    // Currently Autotype is only supported for Windows
-    if (this.platformUtilsService.getDevice() !== DeviceType.WindowsDesktop) {
+    const device = this.platformUtilsService.getDevice();
+    if (
+      ![DeviceType.WindowsDesktop, DeviceType.MacOsDesktop, DeviceType.LinuxDesktop].includes(
+        device,
+      )
+    ) {
       return;
     }
 
     ipc.autofill.autotypeMvp.listenRequest(async (windowTitle, callback) => {
       const possibleCiphers = await this.matchCiphersToWindowTitle(windowTitle);
-      const firstCipher = possibleCiphers?.at(0);
+      const firstCipher = possibleCiphers.length === 1 ? possibleCiphers[0] : undefined;
       const [error, vaultData] = getAutotypeVaultData(firstCipher);
       callback(error, vaultData);
     });
@@ -177,7 +182,7 @@ export class DesktopAutotypeMvpService implements OnDestroy {
       // if the user has enabled the setting
       this.autotypeEnabledUserSetting$,
       // if the feature flag is set
-      autotypeFeatureFlagState$(this.configService).pipe(
+      desktopAutotypeMode$(this.configService, this.platformUtilsService.getDevice()).pipe(
         map((state) => state === AutotypeFeatureFlagState.Mvp),
       ),
       // if there is an active account with an unlocked vault
@@ -224,6 +229,8 @@ export class DesktopAutotypeMvpService implements OnDestroy {
         c.login?.username &&
         c.login?.password &&
         c.deletedDate == null &&
+        c.viewPassword !== false &&
+        (c.reprompt ?? CipherRepromptType.None) === CipherRepromptType.None &&
         c.login?.uris.some((u) => {
           if (u.uri?.indexOf(URI_PREFIX) !== 0) {
             return false;
@@ -231,7 +238,7 @@ export class DesktopAutotypeMvpService implements OnDestroy {
 
           const uri = u.uri.substring(URI_PREFIX.length).toLowerCase();
 
-          return windowTitle.indexOf(uri) > -1;
+          return uri.trim().length > 0 && windowTitle.includes(uri);
         })
       );
     });

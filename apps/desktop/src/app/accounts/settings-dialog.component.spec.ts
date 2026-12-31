@@ -1264,7 +1264,7 @@ describe("SettingsDialogComponent", () => {
   });
 
   describe("desktop autotype", () => {
-    it("autotype should be hidden on mac os", async () => {
+    it("autotype should be available on macOS", async () => {
       // Set OS
       platformUtilsService.getDevice.mockReturnValue(DeviceType.MacOsDesktop);
 
@@ -1275,14 +1275,14 @@ describe("SettingsDialogComponent", () => {
       await component.ngOnInit();
       fixture.detectChanges();
 
-      // `enableAutotype` input shouldn't be found
+      // `enableAutotype` input should be found
       const enableAutotypeInput = fixture.debugElement.query(
         By.css("input[formControlName='enableAutotype']"),
       );
-      expect(enableAutotypeInput).toBeNull();
+      expect(enableAutotypeInput).not.toBeNull();
 
-      // `showEnableAutotype` signal should be false
-      expect((component as any).showEnableAutotype()).toBe(false);
+      // `showEnableAutotype` signal should be true
+      expect((component as any).showEnableAutotype()).toBe(true);
 
       // `enableAutotypeGa` input shouldn't be found
       const enableAutotypeGaInput = fixture.debugElement.query(
@@ -1331,15 +1331,15 @@ describe("SettingsDialogComponent", () => {
         ).not.toBeNull();
       });
 
-      it("hides the enable autotype control when the feature flag is disabled", async () => {
+      it("shows the enable autotype control when the feature flag is disabled", async () => {
         // The top-level `beforeEach` already mocks every feature flag as false.
         await component.ngOnInit();
         fixture.detectChanges();
 
-        expect((component as any).showEnableAutotype()).toBe(false);
+        expect((component as any).showEnableAutotype()).toBe(true);
         expect(
           fixture.debugElement.query(By.css("input[formControlName='enableAutotype']")),
-        ).toBeNull();
+        ).not.toBeNull();
       });
 
       it("hides the enable autotype control when only the GA flag is enabled", async () => {
