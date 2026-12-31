@@ -25,7 +25,7 @@ fn run(program: &str, args: &[&str], input: &str) -> Result<String> {
 }
 
 pub(super) fn target() -> Result<String> {
-    let tool = if wayland() {
+    if wayland() {
         ensure!(
             std::env::var("XDG_CURRENT_DESKTOP")
                 .unwrap_or_default()
@@ -33,20 +33,16 @@ pub(super) fn target() -> Result<String> {
                 .any(|part| part == "KDE"),
             "Requires KDE Plasma on Wayland"
         );
-        "/usr/bin/kdotool"
-    } else {
-        "/usr/bin/xdotool"
-    };
-    let id = run(tool, &["getactivewindow"], "")?;
-    if wayland() {
-        let uuid = id.trim_matches(['{', '}']);
-        ensure!(
-            uuid.len() == 36 && uuid.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'),
-            "Invalid KWin ID"
+        // Re-sample both fields on every focus check. The helper receives no credentials.
+        return run(
+            "/usr/bin/python3",
+            &["-I", "-X", "utf8", "-c", include_str!("kwin.py")],
+            "",
         );
-    } else {
-        ensure!(id.parse::<u64>()? > 0, "Invalid X11 window");
     }
+    let tool = "/usr/bin/xdotool";
+    let id = run(tool, &["getactivewindow"], "")?;
+    ensure!(id.parse::<u64>()? > 0, "Invalid X11 window");
     let title = run(tool, &["getwindowname", &id], "")?;
     ensure!(run(tool, &["getactivewindow"], "")? == id, "Focus changed");
     Ok(format!("{id}\n{title}"))
@@ -69,4 +65,17 @@ pub(super) fn send(text: &str) -> Result<()> {
 
 pub(super) fn supported(text: &str) -> bool {
     !wayland() || text.is_ascii()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    #[ignore = "requires a focused window in a Plasma 6 Wayland session"]
+    fn kwin_snapshot() {
+        assert!(super::wayland());
+        let snapshot = super::target().expect("KWin did not return a snapshot");
+        let (id, title) = snapshot.split_once('\n').expect("missing caption");
+        assert_eq!(id.len(), 36);
+        assert!(!title.trim().is_empty());
+    }
 }

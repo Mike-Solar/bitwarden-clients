@@ -9,7 +9,9 @@ Titles are case-insensitive substring matches and can be spoofed. Only trigger t
 | Windows | Built-in native input. When upstream application pairing is active, configure the paired app instead. |
 | macOS | Allow Accessibility and Automation for System Events. Secure input and some keyboard layouts may prevent typing. |
 | Linux X11 | Install `/usr/bin/xdotool`. |
-| KDE Plasma 6 Wayland | Use the KDE global shortcut portal, `/usr/bin/kdotool` and `/usr/bin/ydotool` with a user-restricted ydotoold socket. The helper has system-wide input privileges. Use a US keyboard layout and printable ASCII. |
+| KDE Plasma 6 Wayland | Use the KDE global shortcut portal, KWin scripting over the session bus (system Python with dbus-python and PyGObject), and `/usr/bin/ydotool` with a user-restricted ydotoold socket. The helper has system-wide input privileges. Use a US keyboard layout and printable ASCII. |
+
+On Plasma 6, the embedded Python helper loads a temporary KWin script for each focus check and unloads it before returning. Only the current KWin D-Bus owner can report the window ID and caption. To test recognition without sending keystrokes, run `cargo test -p autotype kwin_snapshot -- --ignored` from `desktop_native` with a window focused.
 
 No helper is installed automatically. Sandboxed packages may block helper execution. Other Wayland compositors are unsupported.
 

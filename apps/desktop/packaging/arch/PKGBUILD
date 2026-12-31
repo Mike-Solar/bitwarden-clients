@@ -1,7 +1,7 @@
 # Run from apps/desktop/packaging/arch after building dist/linux-unpacked.
 pkgname=bitwarden-clients
 pkgver=2026.12.0
-pkgrel=3
+pkgrel=4
 pkgdesc='Bitwarden desktop fork with KWallet reads and a virtual FIDO2 security key'
 arch=('x86_64')
 url='https://github.com/Mike-Solar/bitwarden-clients'
@@ -14,7 +14,6 @@ depends=('alsa-lib' 'at-spi2-core' 'cairo' 'dbus' 'expat' 'glib2' 'gtk3'
          'mesa' 'nspr' 'nss' 'pango' 'xdg-utils' 'python-dbus'
          'python-gobject' 'python-cbor2>=6.3.0')
 optdepends=('xdotool: X11 autotype'
-            'kdotool: KDE Wayland window selection'
             'ydotool: KDE Wayland autotype')
 options=('!strip' '!debug')
 
