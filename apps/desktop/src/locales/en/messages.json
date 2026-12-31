@@ -18,13 +18,19 @@
     "message": "Unavailable"
   },
   "linuxWalletNotice": {
-    "message": "Switch for this session only. Bitwarden reads explicitly mapped passwords. It cannot save new passwords or import existing wallet data."
+    "message": "Your choice is saved. Restore KDE Wallet to disable automatic switching. Bitwarden reads explicitly mapped passwords. It cannot save new passwords or import existing wallet data."
   },
   "linuxDisabled": {
     "message": "Disabled by a startup option."
   },
   "linuxReplace": {
     "message": "Switch to Bitwarden"
+  },
+  "linuxRemember": {
+    "message": "Switch at every launch"
+  },
+  "linuxRemembered": {
+    "message": "Automatic switching is enabled."
   },
   "linuxRestore": {
     "message": "Restore KDE Wallet"

@@ -121,8 +121,8 @@ export class DesktopAutofillMain {
               noLink: true,
               buttons: zh ? ["取消", "切换到 Bitwarden"] : ["Cancel", "Switch to Bitwarden"],
               message: zh
-                ? "将当前会话的密码请求交给 Bitwarden？"
-                : "Use Bitwarden for this session?",
+                ? "现在及每次启动时都由 Bitwarden 接管密码请求？"
+                : "Switch to Bitwarden now and at every launch?",
               detail: zh
                 ? "将请求 KDE 钱包和 Secret Service 退出。Bitwarden 只能读取已映射的密码，不能写入。部分应用可能需要重新登录。原钱包数据会保留。"
                 : "KDE wallet services will be asked to quit. Bitwarden can only read explicitly mapped passwords. Apps that write secrets may need you to sign in again. Existing wallet data stays in place.",

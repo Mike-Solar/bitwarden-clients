@@ -35,7 +35,12 @@ describe("LinuxProviderComponent", () => {
   it("switches both services and offers restoration", async () => {
     linuxProvider
       .mockResolvedValueOnce(kde)
-      .mockResolvedValueOnce({ ...kde, wallet: "bitwarden", secret: "bitwarden" })
+      .mockResolvedValueOnce({
+        ...kde,
+        wallet: "bitwarden",
+        secret: "bitwarden",
+        autoTakeover: true,
+      })
       .mockResolvedValueOnce(kde);
     const fixture = await render();
     for (const action of ["replace", "restore"]) {
@@ -46,6 +51,16 @@ describe("LinuxProviderComponent", () => {
     }
     expect(fixture.nativeElement.querySelector('[data-testid="linux-replace"]')).toBeTruthy();
   });
+  it("allows opting out even when KDE still owns both names", async () => {
+    linuxProvider.mockResolvedValueOnce({ ...kde, autoTakeover: true }).mockResolvedValueOnce(kde);
+    const fixture = await render();
+    fixture.nativeElement.querySelector('[data-testid="linux-restore"]').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(linuxProvider).toHaveBeenLastCalledWith("restore");
+    expect(fixture.nativeElement.querySelector('[data-testid="linux-restore"]')).toBeNull();
+  });
+
   it("blocks takeover of a different manager", async () => {
     linuxProvider.mockResolvedValueOnce({ ...kde, secret: "other" });
     const fixture = await render();

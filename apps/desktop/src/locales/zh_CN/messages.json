@@ -18,13 +18,19 @@
     "message": "无法获取"
   },
   "linuxWalletNotice": {
-    "message": "仅切换当前会话。Bitwarden 只能读取已映射的密码，不支持写入，也不会导入或删除原钱包数据。"
+    "message": "切换后将记住选择。恢复 KDE 钱包可关闭自动接管。Bitwarden 只能读取已映射的密码，不支持写入，也不会导入或删除原钱包数据。"
   },
   "linuxDisabled": {
     "message": "已通过启动参数禁用。"
   },
   "linuxReplace": {
     "message": "一键切换到 Bitwarden"
+  },
+  "linuxRemember": {
+    "message": "每次启动时接管"
+  },
+  "linuxRemembered": {
+    "message": "已启用启动时自动接管。"
   },
   "linuxRestore": {
     "message": "恢复 KDE 钱包"

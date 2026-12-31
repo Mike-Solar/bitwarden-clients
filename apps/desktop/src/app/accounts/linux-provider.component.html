@@ -31,8 +31,11 @@
         {{ (current.walletAllowed ? "linuxWalletNotice" : "linuxDisabled") | i18n }}
       </p>
       @if (current.walletAllowed) {
+        @if (current.autoTakeover) {
+          <p class="tw-text-xs">{{ "linuxRemembered" | i18n }}</p>
+        }
         <div class="tw-flex tw-flex-wrap tw-items-center tw-gap-3">
-          @if (!active()) {
+          @if (!active() || !current.autoTakeover) {
             <button
               bitButton
               type="button"
@@ -47,10 +50,12 @@
                 current.secret === 'unknown'
               "
             >
-              {{ "linuxReplace" | i18n }}
+              {{ (active() ? "linuxRemember" : "linuxReplace") | i18n }}
             </button>
           }
-          @if (current.wallet === "bitwarden" || current.secret === "bitwarden") {
+          @if (
+            current.autoTakeover || current.wallet === "bitwarden" || current.secret === "bitwarden"
+          ) {
             <button
               bitButton
               type="button"

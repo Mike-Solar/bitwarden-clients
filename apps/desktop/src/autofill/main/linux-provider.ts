@@ -19,7 +19,12 @@ export function startLinuxProvider(broker: SystemCredentialBroker, log: LogServi
     : join(app.getAppPath(), "..", "resources");
   const child = spawn(
     "/usr/bin/python3",
-    ["-I", join(directory, "linux-provider", script), "--managed"],
+    [
+      "-I",
+      join(directory, "linux-provider", script),
+      "--managed",
+      ...(fido ? [] : ["--preference", join(app.getPath("userData"), "linux-wallet-provider")]),
+    ],
     {
       stdio: ["pipe", "pipe", "pipe", "pipe"],
     },

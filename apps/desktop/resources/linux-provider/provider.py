@@ -6,6 +6,8 @@ import secrets
 import select
 import signal
 import sys
+import tempfile
+from pathlib import Path
 
 import dbus
 import dbus.service
@@ -320,6 +322,34 @@ def replace():
         return False
 
 
+def read_choice():
+    if preference is None:
+        return None
+    try:
+        value = preference.read_bytes()
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return "kde"
+    return "bitwarden" if value == b"bitwarden" else "kde"
+
+
+def remember(value):
+    global choice
+    if preference is None:
+        return
+    # Replace atomically so interrupted writes cannot opt a profile into takeover.
+    with tempfile.NamedTemporaryFile(dir=preference.parent, delete=False) as tmp:
+        try:
+            tmp.write(value.encode("ascii"))
+            tmp.flush()
+            os.fsync(tmp.fileno())
+            os.replace(tmp.name, preference)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+    choice = value
+
+
 def control_ready(fd, condition):
     if condition & (GLib.IO_HUP | GLib.IO_ERR):
         loop.quit()
@@ -332,7 +362,11 @@ def control_ready(fd, condition):
         ok = True
         if command == b"B":
             ok = replace()
+            if ok:
+                remember("bitwarden")
         elif command == b"K":
+            # Cancel future takeover even if KDE cannot be restarted now.
+            remember("kde")
             targets = [key for key in ENDPOINTS if owner(key)[0] == "bitwarden"]
             if not all(
                 ENDPOINTS[key][2] in bus.list_activatable_names() for key in targets
@@ -352,6 +386,7 @@ def control_ready(fd, condition):
         status["ok"] = ok
     except (dbus.DBusException, OSError):
         status = {"ok": False, "wallet": "unknown", "secret": "unknown"}
+    status["autoTakeover"] = choice == "bitwarden"
     print(json.dumps({"status": status}), flush=True)
     return True
 
@@ -362,8 +397,16 @@ if __name__ == "__main__":
     sessions, logins = {}, {}
     wallets = [Wallet(bus, "/modules/kwalletd6")]
     service = SecretService(bus, ROOT)
-    for name, _, _ in ENDPOINTS.values():
-        bus.request_name(name, dbus.bus.NAME_FLAG_DO_NOT_QUEUE)
+    preference = (
+        Path(sys.argv[sys.argv.index("--preference") + 1])
+        if "--preference" in sys.argv
+        else None
+    )
+    choice = read_choice()
+    if choice is None:
+        # Preserve the original first-run behavior without displacing any owner.
+        for name, _, _ in ENDPOINTS.values():
+            bus.request_name(name, dbus.bus.NAME_FLAG_DO_NOT_QUEUE)
     bus.add_signal_receiver(
         disconnected, "NameOwnerChanged", "org.freedesktop.DBus", "org.freedesktop.DBus"
     )
@@ -374,6 +417,11 @@ if __name__ == "__main__":
     switched = set()
     signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, loop.quit)
     try:
+        if choice == "bitwarden":
+            try:
+                replace()
+            except dbus.DBusException:
+                pass
         loop.run()
     finally:
         if switched:
