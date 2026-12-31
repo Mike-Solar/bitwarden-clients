@@ -27,6 +27,8 @@ The device speaks CTAPHID and CTAP 2.0 for ES256 registration and assertion. It 
 
 ### KDE Plasma 6 and Secret Service
 
+Open **File → Settings → App settings (all accounts)** or **Settings → General** in the new layout. Under **System password manager**, check both service owners, switch to Bitwarden after confirmation, restore KDE Wallet or toggle FIDO2. Switching applies only to this session. On normal exit Bitwarden attempts to restart the KDE services it displaced. Other providers are never asked to quit.
+
 On Linux the desktop app requests the session bus names `org.kde.kwalletd6` and `org.freedesktop.secrets` independently. This requires Python 3 with dbus-python and PyGObject available to the system interpreter. Use `--disable-bitwarden-kwallet` to skip both password services. The two disable flags can be combined. Existing name owners keep their names. Check ownership with `busctl --user status org.kde.kwalletd6` and `busctl --user status org.freedesktop.secrets`. To test without competing with an existing provider, use a separate login session or the isolated test below.
 
 This is a read-only password provider. It cannot store new secrets, migrate existing wallets or replace every KWallet API. Avoid disabling the existing wallet for applications that need writes, binary secrets, or encrypted D-Bus sessions. Secret Service supports only the plain session algorithm on the local user bus. Closing the app releases its names.

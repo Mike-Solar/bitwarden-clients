@@ -246,6 +246,8 @@ class Device:
             0,
         )
         os.write(self.fd, create + DESCRIPTOR)
+        if "--managed" in sys.argv:
+            print(json.dumps({"deviceReady": True}), flush=True)
         while True:
             ready, _, _ = select.select([self.fd, sys.stdin], [], [], 0.08)
             if sys.stdin in ready:

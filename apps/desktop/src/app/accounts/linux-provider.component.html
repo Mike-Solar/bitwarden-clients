@@ -1,0 +1,102 @@
+@if (linux) {
+  <section
+    class="tw-mb-5 tw-rounded-xl tw-border tw-border-solid tw-border-border-base tw-p-4"
+    aria-labelledby="linux-provider-heading"
+    [attr.aria-busy]="busy()"
+  >
+    <div class="tw-flex tw-items-center tw-justify-between tw-gap-3">
+      <h3 id="linux-provider-heading" class="tw-m-0 tw-text-sm tw-font-semibold tw-text-fg-heading">
+        {{ "linuxProviderHeading" | i18n }}
+      </h3>
+      <button type="button" bitLink class="tw-text-xs" (click)="run('status')" [disabled]="busy()">
+        {{ "linuxRefresh" | i18n }}
+      </button>
+    </div>
+    @if (state(); as current) {
+      <div class="tw-my-3 tw-flex tw-flex-col tw-gap-2 tw-text-sm" aria-live="polite">
+        <div class="tw-flex tw-items-center tw-justify-between">
+          KWallet 6
+          <span bitBadge [variant]="current.wallet === 'bitwarden' ? 'success' : 'subtle'">{{
+            labels[current.wallet] | i18n
+          }}</span>
+        </div>
+        <div class="tw-flex tw-items-center tw-justify-between">
+          Secret Service
+          <span bitBadge [variant]="current.secret === 'bitwarden' ? 'success' : 'subtle'">{{
+            labels[current.secret] | i18n
+          }}</span>
+        </div>
+      </div>
+      <p class="tw-mb-3 tw-text-xs tw-text-fg-body-subtle">
+        {{ (current.walletAllowed ? "linuxWalletNotice" : "linuxDisabled") | i18n }}
+      </p>
+      @if (current.walletAllowed) {
+        <div class="tw-flex tw-flex-wrap tw-items-center tw-gap-3">
+          @if (!active()) {
+            <button
+              bitButton
+              type="button"
+              buttonType="primary"
+              data-testid="linux-replace"
+              (click)="run('replace')"
+              [disabled]="
+                busy() ||
+                current.wallet === 'other' ||
+                current.secret === 'other' ||
+                current.wallet === 'unknown' ||
+                current.secret === 'unknown'
+              "
+            >
+              {{ "linuxReplace" | i18n }}
+            </button>
+          }
+          @if (current.wallet === "bitwarden" || current.secret === "bitwarden") {
+            <button
+              bitButton
+              type="button"
+              buttonType="secondary"
+              data-testid="linux-restore"
+              (click)="run('restore')"
+              [disabled]="busy()"
+            >
+              {{ "linuxRestore" | i18n }}
+            </button>
+          }
+        </div>
+      }
+      <div
+        class="tw-mt-4 tw-flex tw-items-center tw-justify-between tw-gap-2 tw-border-0 tw-border-t tw-border-solid tw-border-border-base tw-pt-3"
+      >
+        <span class="tw-text-sm"
+          >Passkey · FIDO2
+          <span bitBadge [variant]="current.fido ? 'success' : 'subtle'">{{
+            (current.fido ? "turnedOn" : "turnedOff") | i18n
+          }}</span></span
+        >
+        @if (current.fidoAllowed) {
+          <button
+            type="button"
+            bitLink
+            [disabled]="busy()"
+            (click)="run(current.fido ? 'stopFido' : 'startFido')"
+          >
+            {{ (current.fido ? "linuxStop" : "linuxStart") | i18n }}
+          </button>
+        }
+      </div>
+      @if (!current.fido) {
+        <p class="tw-mb-0 tw-mt-2 tw-text-xs tw-text-fg-body-subtle">
+          {{ (current.fidoAllowed ? "linuxFidoHint" : "linuxDisabled") | i18n }}
+        </p>
+      }
+    }
+    @if (busy()) {
+      <p role="status" class="tw-mb-0 tw-mt-2 tw-text-xs">{{ "linuxChecking" | i18n }}</p>
+    }
+    @if (error()) {
+      <p role="alert" class="tw-mb-0 tw-mt-2 tw-text-xs tw-text-danger">
+        {{ "linuxProviderError" | i18n }}
+      </p>
+    }
+  </section>
+}

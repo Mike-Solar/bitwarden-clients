@@ -14,9 +14,12 @@ import {
   AutofillIpcResponse,
 } from "./models/autofill-ipc-channels";
 import { CompletionCallback, IpcListener } from "./models/ipc-handler.type";
+import type { LinuxProviderAction, LinuxProviderState } from "./models/linux-provider";
 import type { SystemRequest, SystemResult } from "./models/system-credential";
 
 export const DesktopAutofillPreload = {
+  linuxProvider: (action: LinuxProviderAction): Promise<LinuxProviderState> =>
+    ipcRenderer.invoke("linux-provider", action),
   listenSystemCredential: (
     fn: (
       request: SystemRequest,

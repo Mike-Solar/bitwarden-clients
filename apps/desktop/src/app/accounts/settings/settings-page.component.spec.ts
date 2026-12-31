@@ -6,6 +6,7 @@ import { RouterTestingHarness } from "@angular/router/testing";
 import { mock } from "jest-mock-extended";
 
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
+import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
 import { PageComponent, SectionComponent } from "@bitwarden/components";
 
 import { DesktopHeaderComponent } from "../../layout/header/desktop-header.component";
@@ -86,6 +87,7 @@ describe("SettingsPageComponent", () => {
 
     TestBed.configureTestingModule({
       providers: [
+        { provide: PlatformUtilsService, useValue: mock<PlatformUtilsService>() },
         provideRouter([
           {
             path: "settings/general",

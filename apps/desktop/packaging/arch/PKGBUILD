@@ -1,7 +1,7 @@
 # Run from apps/desktop/packaging/arch after building dist/linux-unpacked.
 pkgname=bitwarden-clients
 pkgver=2026.12.0
-pkgrel=1
+pkgrel=3
 pkgdesc='Bitwarden desktop fork with KWallet reads and a virtual FIDO2 security key'
 arch=('x86_64')
 url='https://github.com/Mike-Solar/bitwarden-clients'

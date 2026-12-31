@@ -4,12 +4,18 @@ import json
 import os
 import secrets
 import select
+import signal
 import sys
 
 import dbus
 import dbus.service
 from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import GLib
+
+try:
+    from gi.repository.GLibUnix import signal_add
+except ImportError:  # Older GLib versions
+    signal_add = GLib.unix_signal_add
 
 WALLET = "org.kde.KWallet"
 ROOT = "/org/freedesktop/secrets"
@@ -36,6 +42,9 @@ def requester(sender):
 
 
 def call(payload):
+    key = "wallet" if payload["kind"] in ("probe", "wallet") else "secret"
+    if owner(key)[0] != "bitwarden":
+        raise Unavailable()
     nonce = secrets.token_hex(16)
     print(json.dumps({"id": nonce, "request": payload}), flush=True)
     if not select.select([sys.stdin], [], [], 95)[0]:
@@ -224,28 +233,153 @@ def disconnected(name, old, new):
         wallet.handles.pop(name, None)
 
 
+# The control descriptor is inherited from Electron, never exported on D-Bus.
+ENDPOINTS = {
+    "wallet": ("org.kde.kwalletd6", "/usr/bin/kwalletd6", "org.kde.kwalletd6"),
+    "secret": (
+        "org.freedesktop.secrets",
+        "/usr/bin/ksecretd",
+        "org.kde.secretservicecompat",
+    ),
+}
+
+
+def owner(key):
+    name, executable, _ = ENDPOINTS[key]
+    if not bus.name_has_owner(name):
+        return "free", None
+    unique = bus.get_name_owner(name)
+    if unique == bus.get_unique_name():
+        return "bitwarden", unique
+    try:
+        program, _ = requester(unique)
+        if program == executable and os.stat(program).st_uid == 0:
+            return "kde", unique
+    except (OSError, dbus.DBusException):
+        pass
+    return "other", unique
+
+
+def restore(keys):
+    # Release only our own names. Re-activate KDE through the session bus.
+    for key in keys:
+        bus.release_name(ENDPOINTS[key][0])
+    for key in keys:
+        if owner(key)[0] == "free":
+            try:
+                bus.start_service_by_name(ENDPOINTS[key][2])
+            except dbus.DBusException:
+                pass
+    return wait_for(keys, "kde")
+
+
+def wait_for(keys, expected):
+    import time
+
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        if all(owner(key)[0] == expected for key in keys):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def replace():
+    previous = {key: owner(key) for key in ENDPOINTS}
+    if any(state == "other" for state, _ in previous.values()):
+        return False
+    changed = []
+    try:
+        for key, (state, unique) in previous.items():
+            if state == "bitwarden":
+                continue
+            name = ENDPOINTS[key][0]
+            changed.append(key)
+            result = bus.request_name(name, 0)
+            if result == dbus.bus.REQUEST_NAME_REPLY_IN_QUEUE:
+                # Only ask the verified KDE instance to exit, never a new owner.
+                if state != "kde" or owner(key) != (state, unique):
+                    raise RuntimeError("Owner changed")
+                bus.call_blocking(
+                    unique,
+                    "/MainApplication",
+                    "org.qtproject.Qt.QCoreApplication",
+                    "quit",
+                    "",
+                    (),
+                    timeout=2,
+                )
+            if not wait_for([key], "bitwarden"):
+                raise RuntimeError("KDE did not release the service")
+        switched.update(key for key in changed if previous[key][0] == "kde")
+        return True
+    except (dbus.DBusException, RuntimeError):
+        for key in changed:
+            bus.release_name(ENDPOINTS[key][0])
+        restore([key for key in changed if previous[key][0] == "kde"])
+        return False
+
+
+def control_ready(fd, condition):
+    if condition & (GLib.IO_HUP | GLib.IO_ERR):
+        loop.quit()
+        return False
+    command = os.read(3, 1)
+    if not command:
+        loop.quit()
+        return False
+    try:
+        ok = True
+        if command == b"B":
+            ok = replace()
+        elif command == b"K":
+            targets = [key for key in ENDPOINTS if owner(key)[0] == "bitwarden"]
+            if not all(
+                ENDPOINTS[key][2] in bus.list_activatable_names() for key in targets
+            ):
+                ok = False
+            else:
+                for mapping in (sessions, logins):
+                    for obj in mapping.values():
+                        obj.remove_from_connection()
+                    mapping.clear()
+                for wallet in wallets:
+                    wallet.handles.clear()
+                ok = restore(targets)
+                if ok:
+                    switched.clear()
+        status = {key: owner(key)[0] for key in ENDPOINTS}
+        status["ok"] = ok
+    except (dbus.DBusException, OSError):
+        status = {"ok": False, "wallet": "unknown", "secret": "unknown"}
+    print(json.dumps({"status": status}), flush=True)
+    return True
+
+
 if __name__ == "__main__":
     DBusGMainLoop(set_as_default=True)
     bus = dbus.SessionBus()
-    sessions, logins, wallets = {}, {}, []
-    names, providers = [], []
-    for name, path in [
-        ("org.kde.kwalletd6", "/modules/kwalletd6"),
-        ("org.freedesktop.secrets", ROOT),
-    ]:
-        try:
-            names.append(dbus.service.BusName(name, bus, do_not_queue=True))
-        except dbus.exceptions.NameExistsException:
-            print(name + " already active", file=sys.stderr)
-            continue
-        if path == ROOT:
-            providers.append(SecretService(bus, path))
-        else:
-            wallets.append(Wallet(bus, path))
-    if not names:
-        sys.exit(1)
+    sessions, logins = {}, {}
+    wallets = [Wallet(bus, "/modules/kwalletd6")]
+    service = SecretService(bus, ROOT)
+    for name, _, _ in ENDPOINTS.values():
+        bus.request_name(name, dbus.bus.NAME_FLAG_DO_NOT_QUEUE)
     bus.add_signal_receiver(
         disconnected, "NameOwnerChanged", "org.freedesktop.DBus", "org.freedesktop.DBus"
     )
-    GLib.io_add_watch(sys.stdin, GLib.IO_HUP | GLib.IO_ERR, lambda *_: sys.exit(0))
-    GLib.MainLoop().run()
+    loop = GLib.MainLoop()
+    GLib.io_add_watch(sys.stdin, GLib.IO_HUP | GLib.IO_ERR, lambda *_: loop.quit())
+    if "--managed" in sys.argv:
+        GLib.io_add_watch(3, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, control_ready)
+    switched = set()
+    signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, loop.quit)
+    try:
+        loop.run()
+    finally:
+        if switched:
+            try:
+                for name, _, _ in ENDPOINTS.values():
+                    bus.release_name(name)
+                restore(switched)
+            except dbus.DBusException:
+                pass

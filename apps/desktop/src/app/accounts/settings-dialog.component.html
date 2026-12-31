@@ -118,6 +118,9 @@
       </bit-tab>
 
       <bit-tab [label]="'appPreferences' | i18n">
+        @if (isLinux) {
+          <app-linux-provider />
+        }
         <bit-form-control>
           <input
             type="checkbox"

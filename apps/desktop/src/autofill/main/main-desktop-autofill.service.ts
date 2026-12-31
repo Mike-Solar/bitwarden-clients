@@ -1,4 +1,4 @@
-import { app, ipcMain } from "electron";
+import { app, dialog, ipcMain } from "electron";
 
 import { LogService } from "@bitwarden/common/platform/abstractions/log.service";
 import { autofill, passkey_authenticator } from "@bitwarden/desktop-napi";
@@ -15,6 +15,7 @@ import {
   AutofillIpcResponse,
 } from "../models/autofill-ipc-channels";
 
+import { LinuxProviderAction, LinuxProviderState } from "../models/linux-provider";
 import { startLinuxProvider } from "./linux-provider";
 import { SystemCredentialBroker } from "./system-credential";
 
@@ -88,24 +89,82 @@ export class DesktopAutofillMain {
     this.messageBuffer = [];
   }
 
+  private initLinuxProviders() {
+    const walletAllowed = !app.commandLine.hasSwitch("disable-bitwarden-kwallet");
+    const fidoAllowed = !app.commandLine.hasSwitch("disable-bitwarden-fido2");
+    const wallet = walletAllowed
+      ? startLinuxProvider(this.broker, this.logService, false)
+      : undefined;
+    let fido = fidoAllowed ? startLinuxProvider(this.broker, this.logService, true) : undefined;
+    let busy = false;
+    ipcMain.handle(
+      "linux-provider",
+      async (event, action: LinuxProviderAction): Promise<LinuxProviderState> => {
+        const win = this.windowMain.win;
+        if (
+          !win ||
+          event.sender !== win.webContents ||
+          event.senderFrame !== win.webContents.mainFrame ||
+          busy ||
+          !["status", "replace", "restore", "startFido", "stopFido"].includes(action)
+        ) {
+          throw new Error("Unavailable");
+        }
+        busy = true;
+        try {
+          if (action === "replace" && wallet) {
+            const zh = app.getLocale().startsWith("zh");
+            const confirmation = await dialog.showMessageBox(win, {
+              type: "warning",
+              defaultId: 0,
+              cancelId: 0,
+              noLink: true,
+              buttons: zh ? ["取消", "切换到 Bitwarden"] : ["Cancel", "Switch to Bitwarden"],
+              message: zh
+                ? "将当前会话的密码请求交给 Bitwarden？"
+                : "Use Bitwarden for this session?",
+              detail: zh
+                ? "将请求 KDE 钱包和 Secret Service 退出。Bitwarden 只能读取已映射的密码，不能写入。部分应用可能需要重新登录。原钱包数据会保留。"
+                : "KDE wallet services will be asked to quit. Bitwarden can only read explicitly mapped passwords. Apps that write secrets may need you to sign in again. Existing wallet data stays in place.",
+            });
+            if (confirmation.response !== 1) {
+              action = "status";
+            }
+          }
+          if (action === "stopFido") {
+            fido?.stop();
+            fido = undefined;
+          }
+          if (action === "startFido" && fidoAllowed && !fido?.ready) {
+            fido?.stop();
+            fido = startLinuxProvider(this.broker, this.logService, true);
+            for (let i = 0; i < 20 && !fido.ready; i++) {
+              await new Promise((resolve) => setTimeout(resolve, 100));
+            }
+          }
+          const state = await wallet?.control(
+            action === "replace" || action === "restore" ? action : "status",
+          );
+          return {
+            ...(state ?? { wallet: "unknown", secret: "unknown", ok: !walletAllowed }),
+            fido: !!fido?.ready,
+            walletAllowed,
+            fidoAllowed,
+          };
+        } finally {
+          busy = false;
+        }
+      },
+    );
+  }
+
   /**
    * Registers the control handler that waits for the renderer to enable native credential sync
    * via the {@link AutofillIpcChannelControl.Enable} channel.
    */
   init() {
-    if (
-      process.platform === "linux" &&
-      app?.commandLine &&
-      !app.commandLine.hasSwitch("disable-bitwarden-kwallet")
-    ) {
-      startLinuxProvider(this.broker, this.logService, false);
-    }
-    if (
-      process.platform === "linux" &&
-      app?.commandLine &&
-      !app.commandLine.hasSwitch("disable-bitwarden-fido2")
-    ) {
-      startLinuxProvider(this.broker, this.logService, true);
+    if (process.platform === "linux" && app?.commandLine) {
+      this.initLinuxProviders();
     }
     ipcMain.handle(AutofillIpcChannelControl.Enable, (): Promise<boolean> => this.enable());
 

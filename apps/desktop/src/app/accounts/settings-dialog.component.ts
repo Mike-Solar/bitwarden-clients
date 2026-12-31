@@ -87,6 +87,8 @@ import { DesktopBiometricsService } from "../../key-management/biometrics/deskto
 import { DesktopSettingsService } from "../../platform/services/desktop-settings.service";
 import { NativeMessagingManifestService } from "../services/native-messaging-manifest.service";
 
+import { LinuxProviderComponent } from "./linux-provider.component";
+
 const AUTOTYPE_NUDGE_OPTIONS: PremiumUpgradeNudgeOptions = {
   titleKey: "autotypeUpgradeTitle",
   descriptionKey: "autotypeUpgradeDescription",
@@ -109,6 +111,7 @@ const AUTOTYPE_NUDGE_OPTIONS: PremiumUpgradeNudgeOptions = {
     },
   ],
   imports: [
+    LinuxProviderComponent,
     BadgeComponent,
     ButtonModule,
     CalloutModule,

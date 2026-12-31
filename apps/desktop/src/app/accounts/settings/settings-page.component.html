@@ -30,6 +30,9 @@
       <p id="settings-page-description" class="tw-mb-8 tw-text-sm tw-text-fg-body-subtle">
         {{ page.descriptionKey | i18n }}
       </p>
+      @if (page.id === "general") {
+        <app-linux-provider />
+      }
       @for (section of shownSections(); track section.id; let last = $last) {
         <bit-section
           role="group"

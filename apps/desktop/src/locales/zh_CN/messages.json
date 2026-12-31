@@ -1,4 +1,49 @@
 {
+  "linuxProviderHeading": {
+    "message": "系统密码管理器"
+  },
+  "linuxRefresh": {
+    "message": "刷新状态"
+  },
+  "linuxKde": {
+    "message": "KDE 钱包"
+  },
+  "linuxOther": {
+    "message": "其他管理器"
+  },
+  "linuxFree": {
+    "message": "尚未注册"
+  },
+  "linuxUnknown": {
+    "message": "无法获取"
+  },
+  "linuxWalletNotice": {
+    "message": "仅切换当前会话。Bitwarden 只能读取已映射的密码，不支持写入，也不会导入或删除原钱包数据。"
+  },
+  "linuxDisabled": {
+    "message": "已通过启动参数禁用。"
+  },
+  "linuxReplace": {
+    "message": "一键切换到 Bitwarden"
+  },
+  "linuxRestore": {
+    "message": "恢复 KDE 钱包"
+  },
+  "linuxStop": {
+    "message": "停用"
+  },
+  "linuxStart": {
+    "message": "启用"
+  },
+  "linuxFidoHint": {
+    "message": "需要 python-cbor2 和 /dev/uhid 访问权限。开关仅对当前会话生效。"
+  },
+  "linuxChecking": {
+    "message": "正在检查系统服务…"
+  },
+  "linuxProviderError": {
+    "message": "操作未完成，请检查依赖和服务权限后刷新状态。"
+  },
   "appLogoLabel": {
     "message": "Bitwarden Logo"
   },

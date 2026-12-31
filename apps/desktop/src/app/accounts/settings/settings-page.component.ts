@@ -20,6 +20,7 @@ import { I18nPipe } from "@bitwarden/ui-common";
 
 import { DesktopHeaderComponent } from "../../layout/header/desktop-header.component";
 
+import { LinuxProviderComponent } from "../linux-provider.component";
 import { SettingsSection } from "./definitions/setting-definition";
 import { SettingsStateService } from "./definitions/settings-state.service";
 import { SettingsSearchRefresh } from "./search/settings-search-refresh";
@@ -41,6 +42,7 @@ import { SETTINGS_PAGE_ROUTE_DATA_KEY, SettingsPage } from "./settings-pages";
     BreadcrumbsModule,
     DesktopHeaderComponent,
     I18nPipe,
+    LinuxProviderComponent,
     NgComponentOutlet,
     PageComponent,
     SectionComponent,
